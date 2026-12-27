@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>家計管理</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+body{font-family:sans-serif;margin:16px;max-width:480px}
+label{display:flex;justify-content:space-between;margin:8px 0;gap:8px}
+input,select,button{font-size:16px;padding:6px}
+input[type=number]{width:7em;text-align:right}
+table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #ddd;padding:6px}
+td+td{text-align:right}button{width:100%}
+</style></head><body>
+<h2>家計管理(万円)</h2>
+<p id="msg">読み込み中…</p>
+<select id="month"></select>
+<div id="form"></div>
+<button id="save" disabled>保存</button>
+<h3>計算結果</h3><table id="result"></table>
+<script>
+const LIFF_ID = '2013450502-LIjBFN88';
+const API = 'https://script.google.com/macros/s/AKfycbzhXoUfxJRRkGgNifrX2-f57La7S0FvWwJ2b-fZjdL5DeVHEMeXu-LfKJwW-q_Etu1uuQ/exec';
+const F = ['日付','生活費(水道通信費以外)','水道','あやローン','けんローン','家庭貯蓄','あや分担額','顕史分担額','あや振込の調整','メモ'];
+const $ = id => document.getElementById(id);
+let rows = [];
+F.forEach((name, i) => {
+  const l = document.createElement('label');
+  l.textContent = name;
+  const n = document.createElement('input');
+  n.id = 'f' + i;
+  n.type = i === 0 ? 'date' : i === 9 ? 'text' : 'number';
+  n.step = 'any';
+  n.oninput = calc;
+  l.append(n);
+  $('form').append(l);
+});
+const v = i => Number($('f' + i).value) || 0;
+function calc() {
+  const spend = v(1)+v(2)+v(3)+v(4)+v(5), income = v(6)+v(7);
+  const pocket = (income - spend) / 2;
+  const ayaKeep = pocket + v(3), kenKeep = v(5) + v(2);
+  const list = [
+    ['支出合計', spend], ['分担額合計', income], ['分担の過不足', income - spend], ['1人のお小遣い(余りの半分)', pocket],
+    ['① あや住友 → 顕史住友', v(6) - v(3) + v(8)],
+    ['② 顕史三井 → 顕史楽天', v(6) - ayaKeep - kenKeep],
+    ['③ 顕史楽天 → あや楽天', v(1)],
+    ['お小遣い → あや三井住友', pocket],
+    ['顕史楽天に残る額', income - v(1) - ayaKeep - kenKeep]
+  ];
+  $('result').replaceChildren(...list.map(([k, x]) => {
+    const tr = document.createElement('tr');
+    tr.insertCell().textContent = k;
+    tr.insertCell().textContent = Math.round(x * 100) / 100;
+    return tr;
+  }));
+}
+function show(r) { F.forEach((_, i) => $('f' + i).value = r[i] ?? ''); calc(); }
+function newRow() {
+  const last = rows[rows.length - 1] || [];
+  const today = new Date().toLocaleDateString('sv-SE');
+  return [today, '', last[2], last[3], last[4], last[5], '', '', 0, ''];
+}
+async function call(row) {
+  $('save').disabled = true;
+  $('msg').textContent = '通信中…';
+  try {
+    const res = await fetch(API, { method: 'POST', body: JSON.stringify({ idToken: liff.getIDToken(), row }) });
+    const data = await res.json();
+    if (data.error === 'auth') { liff.logout(); location.reload(); return; }
+    if (data.error) throw new Error(data.error);
+    rows = data.rows;
+    $('month').replaceChildren(new Option('新しい月', ''), ...rows.map((r, i) => new Option(r[0], i)).reverse());
+    if (row) $('month').value = rows.findIndex(r => r[0] === row[0]);
+    show(row || newRow());
+    $('msg').textContent = row ? '保存しました' : '';
+    $('save').disabled = false;
+  } catch (e) { $('msg').textContent = e.message; }
+}
+$('month').onchange = e => show(e.target.value === '' ? newRow() : rows[e.target.value]);
+$('save').onclick = () => call(F.map((_, i) => $('f' + i).value));
+liff.init({ liffId: LIFF_ID }).then(() => {
+  if (!liff.isLoggedIn()) liff.login(); else call();
+}).catch(e => $('msg').textContent = e.message);
+</script></body></html>
