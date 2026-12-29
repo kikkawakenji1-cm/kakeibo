@@ -28,7 +28,7 @@ let records=[],month='',year='',mode='month',page=0;
 const money=v=>(Math.round(v*10)/10).toLocaleString('ja-JP')+'万円';
 const total=r=>r.livingExpense+r.waterExpense+r.ayaLoan+r.kenLoan+r.savings;
 const num=k=>Number($(k).value)||0,round1=v=>Math.round(v*10)/10;
-function split(){const t=round1(total(Object.fromEntries(['livingExpense','waterExpense','ayaLoan','kenLoan','savings'].map(k=>[k,num(k)])))),a=round1(t*num('ayaRate')/100);return{total:t,ayaIncome:a,kenIncome:round1(t-a)}}
+function split(){const t=round1(total(Object.fromEntries(['livingExpense','waterExpense','ayaLoan','kenLoan','savings'].map(k=>[k,num(k)])))),a=Math.round(t*num('ayaRate')/100);return{total:t,ayaIncome:a,kenIncome:round1(t-a)}}
 function preview(){const ok=$('ayaRate').value!==''&&$('ayaRate').checkValidity();
 $('kenRate').value=ok?Math.round((100-num('ayaRate'))*100)/100:'';
 const p=split();$('split').textContent=ok?'支出合計(貯蓄込み) '+money(p.total)+' → あや '+money(p.ayaIncome)+' / 顕史 '+money(p.kenIncome):'あやの充当割合を入力すると、充当額を自動計算します。'}
