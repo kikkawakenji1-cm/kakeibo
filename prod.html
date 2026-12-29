@@ -22,11 +22,16 @@ const LIFF_ID='2013450504-wpWqmZpb';
 const API='https://script.google.com/macros/s/AKfycbzhXoUfxJRRkGgNifrX2-f57La7S0FvWwJ2b-fZjdL5DeVHEMeXu-LfKJwW-q_Etu1uuQ/exec';
 // スプレッドシートの列順
 const COLS=['livingExpense','waterExpense','ayaLoan','kenLoan','savings','ayaIncome','kenIncome','adj'];
-const FIELDS=[['ayaIncome','あや充当分'],['kenIncome','顕史充当分'],['livingExpense','生活費1'],['waterExpense','水道代'],['ayaLoan','あやローン'],['kenLoan','顕史ローン'],['savings','家庭貯蓄'],['adj','あや振込の調整']];
+const FIELDS=[['livingExpense','生活費1'],['waterExpense','水道代'],['ayaLoan','あやローン'],['kenLoan','顕史ローン'],['savings','家庭貯蓄'],['adj','あや振込の調整']];
 const $=id=>document.getElementById(id);
 let records=[],month='',year='',mode='month',page=0;
 const money=v=>(Math.round(v*10)/10).toLocaleString('ja-JP')+'万円';
 const total=r=>r.livingExpense+r.waterExpense+r.ayaLoan+r.kenLoan+r.savings;
+const num=k=>Number($(k).value)||0,round1=v=>Math.round(v*10)/10;
+function split(){const t=round1(total(Object.fromEntries(['livingExpense','waterExpense','ayaLoan','kenLoan','savings'].map(k=>[k,num(k)])))),a=round1(t*num('ayaRate')/100);return{total:t,ayaIncome:a,kenIncome:round1(t-a)}}
+function preview(){const ok=$('ayaRate').value!==''&&$('ayaRate').checkValidity();
+$('kenRate').value=ok?Math.round((100-num('ayaRate'))*100)/100:'';
+const p=split();$('split').textContent=ok?'支出合計(貯蓄込み) '+money(p.total)+' → あや '+money(p.ayaIncome)+' / 顕史 '+money(p.kenIncome):'あやの充当割合を入力すると、充当額を自動計算します。'}
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 function group(by){const o={};records.forEach(r=>{const k=r.date.slice(0,by);o[k]??={date:k,...Object.fromEntries(COLS.map(c=>[c,0]))};COLS.forEach(c=>o[k][c]+=r[c])});return Object.values(o)}
 function tabs(id,values,selected,fn){$(id).replaceChildren(...values.map(v=>{const b=el('button',v,v===selected?'active':'');b.type='button';b.onclick=()=>fn(v);return b}))}
@@ -40,7 +45,7 @@ box([['支出合計',total(r)],['生活費1 水道通信費以外',r.livingExpen
 box([['家庭貯蓄',r.savings]]),
 box([['充当合計',r.ayaIncome+r.kenIncome],['あや充当分',r.ayaIncome,1],['顕史充当分',r.kenIncome,1]]),
 box([['顕史SMBCへの振込み金額',r.ayaIncome-r.ayaLoan+r.adj]],'あや','transfer'),
-box([['あや楽天銀行への振込み金額',r.livingExpense],['顕史SMBC→楽天証券への振込み金額',r.kenIncome-r.ayaLoan-6]],'顕史','transfer'))}
+box([['あや楽天銀行への振込み金額',r.livingExpense],['顕史SMBC→楽天証券への振込み金額',r.ayaIncome-r.ayaLoan-r.savings-r.waterExpense+r.adj]],'顕史','transfer'))}
 function svg(tag,a){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in a)e.setAttribute(k,a[k]);$('chart').append(e);return e}
 function chart(){const all=group(mode==='month'?7:4),start=Math.max(0,all.length-12+page*12),data=all.slice(start,Math.max(0,all.length+page*12));
 $('chart').replaceChildren();$('range').textContent=data.length?data[0].date+' ～ '+data.at(-1).date:'記録なし';
@@ -60,8 +65,12 @@ $('list').replaceChildren(...records.filter(r=>r.date.startsWith(year)).reverse(
 d.append(el('span',r.date+'　支出'+money(total(r))+' / 充当 あや'+money(r.ayaIncome)+'、顕史'+money(r.kenIncome)),b);b.onclick=()=>{fill(r);go('input')};const x=el('button','削除');x.style.color='#c62828';x.disabled=$('save').disabled;x.onclick=()=>{if(confirm(r.date+' の記録を削除しますか？'))call(null,r.date)};d.append(x);return d}))}
 function render(){overview();chart();list()}
 function go(id){document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===id);$(b.dataset.page).classList.toggle('hidden',b.dataset.page!==id)});scrollTo(0,0)}
-function fill(r){$('date').value=r.date;$('memo').value=r.memo;FIELDS.forEach(([k])=>$(k).value=r[k])}
+function fill(r){$('date').value=r.date;$('memo').value=r.memo;FIELDS.forEach(([k])=>$(k).value=r[k]);
+const sum=r.ayaIncome+r.kenIncome;$('ayaRate').value=sum?Math.round(r.ayaIncome/sum*10000)/100:'';preview()}
 FIELDS.forEach(([k,n])=>{const l=el('label',n),i=el('input');Object.assign(i,{id:k,type:'number',step:'any',required:true});i.inputMode='decimal';if(k==='adj')i.inputMode='text';l.append(i);$('fields').append(l)});
+[['ayaRate','あや充当割合(%)'],['kenRate','顕史充当割合(%)・自動']].forEach(([k,n])=>{const l=el('label',n),i=el('input');Object.assign(i,{id:k,type:'number',step:'any'});l.append(i);$('fields').append(l)});
+Object.assign($('ayaRate'),{min:0,max:100,required:true,inputMode:'decimal'});$('kenRate').readOnly=true;
+const out=el('p',null,'card');out.id='split';$('fields').after(out);$('form').oninput=preview;preview();
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;page=0;document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('active',x===b));chart()});
 $('prev').onclick=()=>{page--;chart()};$('next').onclick=()=>{page++;chart()};
@@ -73,6 +82,6 @@ if(row){month=row[0].slice(0,7)}
 const cur=row?records.find(r=>r.date===row[0]):records.at(-1);if(cur)fill(cur);
 $('save').disabled=false;render();if(del&&records.some(r=>r.date===del))throw new Error('削除できません。Apps Scriptを更新してください');$('msg').textContent=row?'保存しました':del?'削除しました':'';if(row)go('overview')}
 catch(e){$('msg').textContent=e.message;$('save').disabled=!records.length;list()}}
-$('form').onsubmit=e=>{e.preventDefault();call([$('date').value,...COLS.map(c=>Number($(c).value)||0),$('memo').value])};
+$('form').onsubmit=e=>{e.preventDefault();const p=split();call([$('date').value,...COLS.map(c=>c in p?p[c]:num(c)),$('memo').value])};
 liff.init({liffId:LIFF_ID}).then(()=>{if(!liff.isLoggedIn())liff.login();else call()}).catch(e=>$('msg').textContent=e.message);
 </script></body></html>
